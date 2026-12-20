@@ -1,0 +1,121 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Robotics HQ</title>
+    <link rel="stylesheet" href="css/style.css?v=3">
+</head>
+<body>
+<section id="auth-screen" class="auth-screen">
+    <div class="auth-panel">
+        <p class="eyebrow">ENGINEERING DIVISION</p>
+        <h1>ROBOTICS<span>HQ</span></h1>
+        <h2 id="auth-heading">Welcome back.</h2>
+        <p id="auth-message">Sign in to access your engineering workspace.</p>
+
+        <input id="auth-email" type="email" placeholder="Email address">
+        <input id="auth-password" type="password" placeholder="Password">
+
+        <button id="auth-submit">Sign In</button>
+        <button id="auth-toggle" type="button">Create an account</button>
+
+        <p id="auth-error"></p>
+    </div>
+</section>
+    <div class="app" id="app-shell" hidden>
+        
+        <aside class="sidebar">
+            <div class="brand">
+                <h1>ROBOTICS<span>HQ</span></h1>
+                <p>ENGINEERING DIVISION</p>
+            </div>
+
+            <nav>
+                <p class="nav-label">WORKSPACE</p>
+                <a class="active" href="#/dashboard" data-page="dashboard">Dashboard</a>
+                <a href="#/projects" data-page="projects">My Projects</a>
+                <a href="#/ideas" data-page="ideas">Ideas</a>
+                <a href="#/code" data-page="code">Code Library</a>
+
+                <p class="nav-label">ENGINEERING</p>
+                <a href="#/components" data-page="components">Components</a>
+                <a href="#/schematics" data-page="schematics">Schematics</a>
+                <a href="#/lab-journal" data-page="lab-journal">Lab Journal</a>
+            </nav>
+
+            <div class="sidebar-footer">
+                PERSONAL ENGINEERING LAB
+                <p>ROBOTICS HQ v1.0</p>
+            </div>
+        </aside>
+
+        
+<main class="main-content">
+
+    <header class="topbar">
+        <div>
+            <p class="eyebrow">WORKSPACE / OVERVIEW</p>
+            <h2 id="page-title">Dashboard</h2>
+        </div>
+
+        <div class="system-status">
+            <span class="status-dot"></span>
+            SYSTEM ONLINE
+        </div>
+        <button id="sign-out-button">Sign Out</button>
+    </header>
+
+    
+<section id="page-content">
+
+    <section class="welcome">
+        <p class="eyebrow">ENGINEERING CONTROL CENTER</p>
+        <h2>Welcome to your lab.</h2>
+        <p>Your ideas. Your projects. Your engineering.</p>
+    </section>
+
+    <section class="stats-grid">
+        <div class="stat-card">
+            <p>ACTIVE PROJECTS</p>
+            <h3 id="dashboard-project-count">00</h3>
+            <span>Projects in development</span>
+        </div>
+
+        <div class="stat-card">
+            <p>ROBOTICS IDEAS</p>
+            <h3 id="dashboard-idea-count">00</h3>
+            <span>Concepts documented</span>
+        </div>
+
+        <div class="stat-card">
+            <p>CODE FILES</p>
+            <h3 id="dashboard-code-count">00</h3>
+            <span>Stored programs</span>
+        </div>
+    </section>
+
+    <section class="workspace-grid">
+        <div class="panel">
+            <h3>Recent Projects</h3>
+            <p class="muted">Your latest engineering projects will appear here.</p>
+        </div>
+
+        <div class="panel">
+            <h3>Quick Access</h3>
+            <p class="muted">Your engineering tools will appear here.</p>
+        </div>
+    </section>
+
+</section>
+
+</main>
+
+
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/app.js?v=4"></script>
+</body>
+</html>
