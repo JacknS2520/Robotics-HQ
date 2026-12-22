@@ -10,7 +10,17 @@ const supabaseClient = window.supabase.createClient(
     "sb_publishable_26kYLAjy-hoa_nVhjG7J7A_R03vyyNG"
 );
 
-const navigationLinks = document.querySelectorAll("nav a[data-page]");
+const navigation = document.querySelector("nav");
+const accountNavLabel = document.createElement("p");
+accountNavLabel.className = "nav-label";
+accountNavLabel.textContent = "ACCOUNT";
+const settingsNavLink = document.createElement("a");
+settingsNavLink.href = "#/settings";
+settingsNavLink.dataset.page = "settings";
+settingsNavLink.textContent = "Settings";
+navigation.append(accountNavLabel, settingsNavLink);
+
+const navigationLinks = navigation.querySelectorAll("a[data-page]");
 const pageTitle = document.getElementById("page-title");
 const pageContent = document.getElementById("page-content");
 
@@ -251,6 +261,7 @@ const records = {
 
 let currentWorkspaceId = null;
 let currentUserId = null;
+let currentUser = null;
 let dataLoaded = false;
 
 // Safely read old browser storage.
@@ -1001,6 +1012,227 @@ function updateDashboardStats() {
     if (codeCount) codeCount.textContent = records.code.length;
 }
 
+const settingsHTML = `
+    <section class="welcome">
+        <p class="eyebrow">ACCOUNT / PREFERENCES</p>
+        <h2>Settings</h2>
+        <p>Manage your account details and security.</p>
+    </section>
+    <section class="settings-grid">
+        <div class="panel settings-panel">
+            <h3>Account</h3>
+            <p class="muted">Signed in as <strong id="settings-current-email"></strong></p>
+            <p class="muted">Member since <span id="settings-created-at"></span></p>
+            <label for="settings-new-email">Change email address</label>
+            <input id="settings-new-email" type="email" autocomplete="email" placeholder="New email address">
+            <button id="settings-change-email" type="button">Update Email</button>
+            <p id="settings-email-status" class="settings-status" role="status" aria-live="polite"></p>
+        </div>
+        <div class="panel settings-panel">
+            <h3>Security</h3>
+            <label for="settings-new-password">New password</label>
+            <input id="settings-new-password" type="password" autocomplete="new-password" placeholder="New password">
+            <label for="settings-confirm-password">Confirm new password</label>
+            <input id="settings-confirm-password" type="password" autocomplete="new-password" placeholder="Confirm new password">
+            <button id="settings-change-password" type="button">Update Password</button>
+            <p id="settings-password-status" class="settings-status" role="status" aria-live="polite"></p>
+        </div>
+        <div class="panel settings-panel settings-danger">
+            <h3>Delete account</h3>
+            <p>This permanently deletes your account. Type <strong>DELETE</strong> below to confirm.</p>
+            <label for="settings-delete-confirmation">Confirmation</label>
+            <input id="settings-delete-confirmation" type="text" autocomplete="off" placeholder="Type DELETE">
+            <button id="settings-delete-account" type="button">Permanently Delete Account</button>
+            <p id="settings-delete-status" class="settings-status" role="status" aria-live="polite"></p>
+        </div>
+    </section>
+`;
+
+const settingsStyles = document.createElement("style");
+settingsStyles.textContent = `
+    .settings-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 18px;
+    }
+    .settings-panel h3 {
+        margin-bottom: 16px;
+    }
+    .settings-panel label {
+        display: block;
+        margin: 18px 0 7px;
+        color: #a9b9cc;
+        font-size: 13px;
+    }
+    .settings-panel input {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+        padding: 12px;
+        background: #0b1728;
+        color: #e6f1ff;
+        border: 1px solid #263b55;
+        border-radius: 8px;
+        font: inherit;
+    }
+    .settings-panel input:focus {
+        outline: none;
+        border-color: #35d5f2;
+    }
+    .settings-panel button {
+        margin-top: 14px;
+    }
+    .settings-status {
+        min-height: 1.4em;
+        margin-top: 12px;
+        color: #a9b9cc;
+        font-size: 13px;
+        overflow-wrap: anywhere;
+    }
+    .settings-danger {
+        border-color: #703044;
+    }
+    .settings-danger h3 {
+        color: #ff8299;
+    }
+    .settings-danger > p:first-of-type {
+        color: #a9b9cc;
+        line-height: 1.5;
+    }
+    .settings-danger button {
+        background: #572438 !important;
+        color: #ffb0bf !important;
+        border-color: #a74761 !important;
+    }
+`;
+document.head.append(settingsStyles);
+
+function initializeSettings() {
+    const emailLabel = document.getElementById("settings-current-email");
+    const createdAt = document.getElementById("settings-created-at");
+    emailLabel.textContent = currentUser?.email || "Unavailable";
+    createdAt.textContent = currentUser?.created_at
+        ? new Date(currentUser.created_at).toLocaleDateString()
+        : "Unavailable";
+
+    function clearLocalAccountData() {
+        const keys = [
+            ...Object.values(localKeys),
+            ...Object.keys(localKeys).map(
+                kind => `roboticsMigrated_${currentWorkspaceId}_${kind}`
+            )
+        ];
+        let failed = false;
+
+        for (const key of keys) {
+            try {
+                localStorage.removeItem(key);
+            } catch (error) {
+                console.error("Couldn't clear local account data:", error);
+                failed = true;
+            }
+        }
+
+        if (failed) {
+            window.alert("Your account was deleted, but some local data could not be cleared from this browser.");
+        }
+    }
+
+    document.getElementById("settings-change-email")
+        .addEventListener("click", async event => {
+            const button = event.currentTarget;
+            const status = document.getElementById("settings-email-status");
+            const email = document.getElementById("settings-new-email").value.trim();
+            status.textContent = "";
+
+            if (!email) {
+                status.textContent = "Enter your new email address.";
+                return;
+            }
+
+            button.disabled = true;
+            try {
+                const { error } = await supabaseClient.auth.updateUser(
+                    { email },
+                    {
+                        emailRedirectTo:
+                            window.location.origin + window.location.pathname
+                    }
+                );
+                if (error) throw error;
+                status.textContent = "Check your inbox to confirm the email change.";
+            } catch (error) {
+                status.textContent = "Couldn't update your email: " + error.message;
+            } finally {
+                button.disabled = false;
+            }
+        });
+
+    document.getElementById("settings-change-password")
+        .addEventListener("click", async event => {
+            const button = event.currentTarget;
+            const status = document.getElementById("settings-password-status");
+            const password = document.getElementById("settings-new-password").value;
+            const confirmation = document.getElementById("settings-confirm-password").value;
+            status.textContent = "";
+
+            if (!password || !confirmation) {
+                status.textContent = "Enter and confirm your new password.";
+                return;
+            }
+            if (password !== confirmation) {
+                status.textContent = "The passwords do not match.";
+                return;
+            }
+
+            button.disabled = true;
+            try {
+                const { error } = await supabaseClient.auth.updateUser({ password });
+                if (error) throw error;
+                document.getElementById("settings-new-password").value = "";
+                document.getElementById("settings-confirm-password").value = "";
+                status.textContent = "Your password has been updated.";
+            } catch (error) {
+                status.textContent = "Couldn't update your password: " + error.message;
+            } finally {
+                button.disabled = false;
+            }
+        });
+
+    document.getElementById("settings-delete-account")
+        .addEventListener("click", async event => {
+            const button = event.currentTarget;
+            const status = document.getElementById("settings-delete-status");
+            const confirmation = document.getElementById("settings-delete-confirmation").value;
+            status.textContent = "";
+
+            if (confirmation !== "DELETE") {
+                status.textContent = "Type DELETE exactly to confirm.";
+                return;
+            }
+            if (!window.confirm("Permanently delete your account? This cannot be undone.")) {
+                return;
+            }
+
+            button.disabled = true;
+            try {
+                const { error } = await supabaseClient.functions.invoke("delete-account", {
+                    body: { confirmation }
+                });
+                if (error) throw error;
+
+                clearLocalAccountData();
+                const { error: signOutError } =
+                    await supabaseClient.auth.signOut({ scope: "local" });
+                if (signOutError) throw signOutError;
+                window.location.reload();
+            } catch (error) {
+                status.textContent = "Couldn't delete your account: " + error.message;
+                button.disabled = false;
+            }
+        });
+}
+
 // ============================================
 // NAVIGATION
 // ============================================
@@ -1019,7 +1251,8 @@ function showPage(page) {
         components: ["Components Inventory", componentsHTML, initializeComponents],
         code: ["Code Library", codeHTML, initializeCode],
         schematics: ["Schematics", schematicsHTML, initializeSchematics],
-        "lab-journal": ["Lab Journal", labJournalHTML, initializeJournal]
+        "lab-journal": ["Lab Journal", labJournalHTML, initializeJournal],
+        settings: ["Settings", settingsHTML, initializeSettings]
     };
 
     const selected = pages[page] || pages.dashboard;
@@ -1073,6 +1306,7 @@ async function handleSession(session) {
     if (!session) {
         currentWorkspaceId = null;
         currentUserId = null;
+        currentUser = null;
         dataLoaded = false;
 
         authScreen.hidden = false;
@@ -1087,6 +1321,7 @@ async function handleSession(session) {
 
     dataLoaded = false;
     currentUserId = session.user.id;
+    currentUser = session.user;
     authScreen.hidden = false;
     appShell.hidden = true;
     showAuthError("Loading your workspace...");
@@ -1145,6 +1380,7 @@ async function handleSession(session) {
         showAuthError("Couldn't load your workspace: " + error.message);
         currentWorkspaceId = null;
         currentUserId = null;
+        currentUser = null;
         dataLoaded = false;
     }
 }
@@ -1193,7 +1429,8 @@ authSubmit.addEventListener("click", async () => {
                 email,
                 password,
                 options: {
-                    emailRedirectTo: window.location.origin
+                    emailRedirectTo:
+                        window.location.origin + window.location.pathname
                 }
             });
         } else {
