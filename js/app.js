@@ -56,11 +56,16 @@ const dashboardHTML = `
     <section class="workspace-grid">
         <div class="panel">
             <h3>Recent Projects</h3>
-            <p class="muted">Your latest engineering projects will appear here.</p>
+            <div id="dashboard-recent-projects"></div>
         </div>
         <div class="panel">
             <h3>Quick Access</h3>
-            <p class="muted">Your engineering tools will appear here.</p>
+            <div id="dashboard-quick-access" class="dashboard-quick-access">
+                <button type="button" data-dashboard-page="projects">Create a Project</button>
+                <button type="button" data-dashboard-page="ideas">Add an Idea</button>
+                <button type="button" data-dashboard-page="code">Browse Code</button>
+                <button type="button" data-dashboard-page="schematics">View Schematics</button>
+            </div>
         </div>
     </section>
 `;
@@ -1012,6 +1017,55 @@ function updateDashboardStats() {
     if (codeCount) codeCount.textContent = records.code.length;
 }
 
+function initializeDashboard() {
+    updateDashboardStats();
+
+    const recentProjects = document.getElementById("dashboard-recent-projects");
+    const projects = records.projects.slice(0, 4);
+
+    if (projects.length === 0) {
+        const emptyState = createElement(
+            "p",
+            "No projects yet. Create one to start tracking your work.",
+            "muted"
+        );
+        const createButton = createElement("button", "Create a Project");
+        createButton.type = "button";
+        createButton.addEventListener("click", () => {
+            window.location.hash = "#/projects";
+        });
+        recentProjects.append(emptyState, createButton);
+    } else {
+        const projectList = createElement("div", undefined, "dashboard-project-list");
+        projects.forEach(project => {
+            const projectButton = createElement(
+                "button",
+                undefined,
+                "dashboard-project-button"
+            );
+            projectButton.type = "button";
+            const title = createElement("strong", project.title || "Untitled project");
+            const status = createElement(
+                "span",
+                project.status || "Planning",
+                "muted"
+            );
+            projectButton.append(title, status);
+            projectButton.addEventListener("click", () => {
+                window.location.hash = "#/projects";
+            });
+            projectList.appendChild(projectButton);
+        });
+        recentProjects.appendChild(projectList);
+    }
+
+    document.querySelectorAll("[data-dashboard-page]").forEach(button => {
+        button.addEventListener("click", () => {
+            window.location.hash = `#/${button.dataset.dashboardPage}`;
+        });
+    });
+}
+
 const settingsHTML = `
     <section class="welcome">
         <p class="eyebrow">ACCOUNT / PREFERENCES</p>
@@ -1050,6 +1104,32 @@ const settingsHTML = `
 
 const settingsStyles = document.createElement("style");
 settingsStyles.textContent = `
+    #auth-github {
+        margin-top: 20px;
+        background: #24292f !important;
+        border-color: #69737d !important;
+        color: #fff !important;
+    }
+    #auth-github:hover {
+        background: #3a4148 !important;
+        border-color: #fff !important;
+    }
+    .dashboard-project-list,
+    .dashboard-quick-access {
+        display: grid;
+        gap: 10px;
+    }
+    .dashboard-project-button {
+        display: flex;
+        width: 100%;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        text-align: left;
+    }
+    .dashboard-project-button .muted {
+        white-space: nowrap;
+    }
     .settings-grid {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
@@ -1245,7 +1325,7 @@ function showPage(page) {
     });
 
     const pages = {
-        dashboard: ["Dashboard", dashboardHTML, updateDashboardStats],
+        dashboard: ["Dashboard", dashboardHTML, initializeDashboard],
         ideas: ["Ideas Manager", ideasHTML, initializeIdeas],
         projects: ["My Projects", projectsHTML, initializeProjects],
         components: ["Components Inventory", componentsHTML, initializeComponents],
@@ -1266,36 +1346,13 @@ function showPage(page) {
 // AUTHENTICATION
 // ============================================
 
-let isSignUp = false;
-
 const authScreen = document.getElementById("auth-screen");
 const appShell = document.getElementById("app-shell");
-const authHeading = document.getElementById("auth-heading");
-const authMessage = document.getElementById("auth-message");
-const authEmail = document.getElementById("auth-email");
-const authPassword = document.getElementById("auth-password");
 const authError = document.getElementById("auth-error");
-const authSubmit = document.getElementById("auth-submit");
-const authToggle = document.getElementById("auth-toggle");
+const authGithubButton = document.getElementById("auth-github");
 
 function showAuthError(message) {
     authError.textContent = message;
-}
-
-function updateAuthForm() {
-    authHeading.textContent = isSignUp
-        ? "Create your account."
-        : "Welcome back.";
-
-    authMessage.textContent = isSignUp
-        ? "Start building your engineering workspace."
-        : "Sign in to access your engineering workspace.";
-
-    authSubmit.textContent = isSignUp ? "Create Account" : "Sign In";
-
-    authToggle.textContent = isSignUp
-        ? "Already have an account? Sign in"
-        : "Create an account";
 }
 
 // ============================================
@@ -1399,63 +1456,24 @@ function queueSession(session) {
     return sessionQueue;
 }
 
-// Switch between sign-in and sign-up.
-authToggle.addEventListener("click", () => {
-    isSignUp = !isSignUp;
+// Sign in with GitHub.
+authGithubButton.addEventListener("click", async () => {
     showAuthError("");
-    updateAuthForm();
-});
-
-// Sign in or create an account.
-authSubmit.addEventListener("click", async () => {
-    const email = authEmail.value.trim();
-    const password = authPassword.value;
-
-    showAuthError("");
-
-    if (!email || !password) {
-        showAuthError("Enter your email and password.");
-        return;
-    }
-
-    authSubmit.disabled = true;
-    authSubmit.textContent = "Please wait...";
+    authGithubButton.disabled = true;
+    authGithubButton.textContent = "Connecting to GitHub...";
 
     try {
-        let result;
-
-        if (isSignUp) {
-            result = await supabaseClient.auth.signUp({
-                email,
-                password,
-                options: {
-                    emailRedirectTo:
-                        window.location.origin + window.location.pathname
-                }
-            });
-        } else {
-            result = await supabaseClient.auth.signInWithPassword({
-                email,
-                password
-            });
-        }
-
-        if (result.error) throw result.error;
-
-        if (isSignUp && !result.data.session) {
-            showAuthError(
-                "Account created! Check your email to confirm your address, then sign in."
-            );
-            return;
-        }
-
-        await queueSession(result.data.session);
-
+        const { error } = await supabaseClient.auth.signInWithOAuth({
+            provider: "github",
+            options: {
+                redirectTo: window.location.origin + window.location.pathname
+            }
+        });
+        if (error) throw error;
     } catch (error) {
-        showAuthError(error.message);
-    } finally {
-        authSubmit.disabled = false;
-        updateAuthForm();
+        showAuthError("Couldn't sign in with GitHub: " + error.message);
+        authGithubButton.disabled = false;
+        authGithubButton.textContent = "Continue with GitHub";
     }
 });
 
@@ -1492,7 +1510,6 @@ async function checkExistingSession() {
 // START
 // ============================================
 
-updateAuthForm();
 checkExistingSession();
 
 window.addEventListener("hashchange", () => {
