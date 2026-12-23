@@ -22,6 +22,7 @@ navigation.append(accountNavLabel, settingsNavLink);
 
 const navigationLinks = navigation.querySelectorAll("a[data-page]");
 const pageTitle = document.getElementById("page-title");
+pageTitle.setAttribute("tabindex", "-1");
 const pageContent = document.getElementById("page-content");
 
 // ============================================
@@ -31,31 +32,34 @@ const pageContent = document.getElementById("page-content");
 const dashboardHTML = `
     <section class="welcome">
         <p class="eyebrow">ENGINEERING CONTROL CENTER</p>
-        <h2>Welcome to your lab.</h2>
+        <h2 id="dashboard-greeting">Welcome to your lab.</h2>
         <p>Your ideas. Your projects. Your engineering.</p>
     </section>
 
     <section class="stats-grid">
-        <div class="stat-card">
+        <a class="stat-card dashboard-stat-card" href="#/projects" aria-label="View active projects">
             <p>ACTIVE PROJECTS</p>
             <h3 id="dashboard-project-count">00</h3>
             <span>Projects in development</span>
-        </div>
-        <div class="stat-card">
+        </a>
+        <a class="stat-card dashboard-stat-card" href="#/ideas" aria-label="View robotics ideas">
             <p>ROBOTICS IDEAS</p>
             <h3 id="dashboard-idea-count">00</h3>
             <span>Concepts documented</span>
-        </div>
-        <div class="stat-card">
+        </a>
+        <a class="stat-card dashboard-stat-card" href="#/code" aria-label="View code files">
             <p>CODE FILES</p>
             <h3 id="dashboard-code-count">00</h3>
             <span>Stored programs</span>
-        </div>
+        </a>
     </section>
 
     <section class="workspace-grid">
         <div class="panel">
-            <h3>Recent Projects</h3>
+            <div class="panel-heading">
+                <h3>Recent Projects</h3>
+                <a class="text-link" href="#/projects">View all</a>
+            </div>
             <div id="dashboard-recent-projects"></div>
         </div>
         <div class="panel">
@@ -91,7 +95,7 @@ const ideasHTML = `
     </section>
     <section class="panel ideas-library">
         <h3>Idea Library</h3>
-        <input type="search" id="idea-search" class="library-search" placeholder="Search your ideas...">
+        <input type="search" id="idea-search" class="library-search" aria-label="Search ideas" placeholder="Search your ideas...">
         <div id="ideas-list"></div>
     </section>
 `;
@@ -115,7 +119,7 @@ const projectsHTML = `
     </section>
     <section class="panel">
         <h3>My Projects</h3>
-        <input id="project-search" class="library-search" placeholder="Search projects...">
+        <input id="project-search" class="library-search" type="search" aria-label="Search projects" placeholder="Search projects...">
         <div id="projects-list"></div>
     </section>
 `;
@@ -145,7 +149,7 @@ const componentsHTML = `
     </section>
     <section class="panel">
         <h3>Hardware Inventory</h3>
-        <input id="component-search" class="library-search" type="search" placeholder="Search components...">
+        <input id="component-search" class="library-search" type="search" aria-label="Search components" placeholder="Search components...">
         <div id="components-list"></div>
     </section>
 `;
@@ -173,7 +177,7 @@ const codeHTML = `
     </section>
     <section class="panel">
         <h3>Code Collection</h3>
-        <input id="code-search" class="library-search" placeholder="Search your code...">
+        <input id="code-search" class="library-search" type="search" aria-label="Search code" placeholder="Search your code...">
         <div id="code-list"></div>
     </section>
 `;
@@ -199,7 +203,7 @@ const schematicsHTML = `
     </section>
     <section class="panel">
         <h3>Schematic Library</h3>
-        <input id="schematic-search" class="library-search" placeholder="Search schematics...">
+        <input id="schematic-search" class="library-search" type="search" aria-label="Search schematics" placeholder="Search schematics...">
         <div id="schematics-list"></div>
     </section>
 `;
@@ -228,7 +232,7 @@ const labJournalHTML = `
     </section>
     <section class="panel">
         <h3>Journal Entries</h3>
-        <input id="journal-search" class="library-search" placeholder="Search journal...">
+        <input id="journal-search" class="library-search" type="search" aria-label="Search journal entries" placeholder="Search journal...">
         <div id="journal-list"></div>
     </section>
 `;
@@ -396,7 +400,7 @@ function stripInternalFields(item) {
 
 function showDatabaseError(error) {
     console.error("Supabase error:", error);
-    alert("Couldn't save your changes to the cloud: " + error.message);
+    showToast("Couldn't save your changes: " + error.message, "error");
 }
 
 // ============================================
@@ -417,11 +421,50 @@ function createElement(tag, text, className) {
     return element;
 }
 
+function setupDisclosure(header, details, arrow) {
+    header.setAttribute("role", "button");
+    header.setAttribute("tabindex", "0");
+    header.setAttribute("aria-expanded", "false");
+
+    const toggle = () => {
+        details.hidden = !details.hidden;
+        header.setAttribute("aria-expanded", String(!details.hidden));
+        arrow.textContent = details.hidden ? "▶" : "▼";
+    };
+
+    header.addEventListener("click", toggle);
+    header.addEventListener("keydown", event => {
+        if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            toggle();
+        }
+    });
+}
+
+let toastTimer;
+
+function showToast(message, type = "success") {
+    let toast = document.getElementById("app-toast");
+    if (!toast) {
+        toast = createElement("div", undefined, "app-toast");
+        toast.id = "app-toast";
+        toast.setAttribute("role", "status");
+        toast.setAttribute("aria-live", "polite");
+        document.body.appendChild(toast);
+    }
+
+    toast.textContent = message;
+    toast.dataset.type = type;
+    toast.classList.add("is-visible");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove("is-visible"), 3600);
+}
+
 function makeDeleteButton(kind, item, searchId, renderFunction) {
     const button = createElement("button", "Delete");
 
     button.addEventListener("click", async () => {
-        if (!confirm("Delete this item?")) return;
+        if (!window.confirm("Delete this item? This can't be undone.")) return;
 
         button.disabled = true;
 
@@ -429,6 +472,7 @@ function makeDeleteButton(kind, item, searchId, renderFunction) {
             await deleteRecord(kind, item);
             renderFunction(document.getElementById(searchId).value);
             updateDashboardStats();
+            showToast("Item deleted.");
         } catch (error) {
             button.disabled = false;
             showDatabaseError(error);
@@ -444,6 +488,13 @@ function setupSearch(id, renderFunction) {
     input.addEventListener("input", () => {
         renderFunction(input.value);
     });
+}
+
+function localDateInputValue(date = new Date()) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
 }
 
 // ============================================
@@ -489,7 +540,7 @@ function initializeIdeas() {
         const description = document.getElementById("idea-description").value.trim();
         const category = document.getElementById("idea-category").value;
 
-        if (!title) return alert("Please enter an idea title.");
+        if (!title) return showToast("Enter an idea title first.", "error");
 
         const button = document.getElementById("save-idea");
         button.disabled = true;
@@ -503,6 +554,7 @@ function initializeIdeas() {
 
             renderIdeas();
             updateDashboardStats();
+            showToast("Idea saved.");
         } catch (error) {
             showDatabaseError(error);
         } finally {
@@ -548,10 +600,7 @@ function renderProjects(searchTerm = "") {
         const details = createElement("div", undefined, "project-details");
         details.hidden = true;
 
-        header.addEventListener("click", () => {
-            details.hidden = !details.hidden;
-            arrow.textContent = details.hidden ? "▶" : "▼";
-        });
+        setupDisclosure(header, details, arrow);
 
         const description = createElement("p", project.description);
         const statusLabel = createElement("label", "Project Status");
@@ -596,6 +645,8 @@ function renderProjects(searchTerm = "") {
             try {
                 await updateRecord("projects", project);
                 saveButton.textContent = "Saved!";
+                updateDashboardStats();
+                showToast("Project updated.");
 
                 setTimeout(() => {
                     saveButton.textContent = "Save Changes";
@@ -631,7 +682,7 @@ function initializeProjects() {
         const description = document.getElementById("project-description").value.trim();
         const status = document.getElementById("project-status").value;
 
-        if (!title) return alert("Please enter a project name.");
+        if (!title) return showToast("Enter a project name first.", "error");
 
         const button = document.getElementById("save-project");
         button.disabled = true;
@@ -646,6 +697,7 @@ function initializeProjects() {
 
             renderProjects();
             updateDashboardStats();
+            showToast("Project created.");
         } catch (error) {
             showDatabaseError(error);
         } finally {
@@ -704,9 +756,9 @@ function initializeComponents() {
         const location = document.getElementById("component-location").value.trim();
         const notes = document.getElementById("component-notes").value.trim();
 
-        if (!name) return alert("Please enter a component name.");
+        if (!name) return showToast("Enter a component name first.", "error");
         if (!Number.isInteger(quantity) || quantity < 1) {
-            return alert("Please enter a valid quantity.");
+            return showToast("Enter a quantity of 1 or more.", "error");
         }
 
         const button = document.getElementById("save-component");
@@ -722,6 +774,7 @@ function initializeComponents() {
             document.getElementById("component-search").value = "";
 
             renderComponents();
+            showToast("Component added to inventory.");
         } catch (error) {
             showDatabaseError(error);
         } finally {
@@ -767,10 +820,7 @@ function renderCode(searchTerm = "") {
         const details = createElement("div", undefined, "project-details");
         details.hidden = true;
 
-        header.addEventListener("click", () => {
-            details.hidden = !details.hidden;
-            arrow.textContent = details.hidden ? "▶" : "▼";
-        });
+        setupDisclosure(header, details, arrow);
 
         const code = document.createElement("pre");
         const codeText = document.createElement("code");
@@ -788,7 +838,7 @@ function renderCode(searchTerm = "") {
                     copyButton.textContent = "📋 Copy Code";
                 }, 1500);
             } catch {
-                alert("Couldn't copy automatically. Please copy the code manually.");
+                showToast("Couldn't copy automatically. Select and copy the code instead.", "error");
             }
         });
 
@@ -813,7 +863,7 @@ function initializeCode() {
         const content = document.getElementById("code-content").value;
 
         if (!title || !content.trim()) {
-            return alert("Please enter a title and some code.");
+            return showToast("Enter a title and some code first.", "error");
         }
 
         const button = document.getElementById("save-code");
@@ -829,6 +879,7 @@ function initializeCode() {
 
             renderCode();
             updateDashboardStats();
+            showToast("Code saved.");
         } catch (error) {
             showDatabaseError(error);
         } finally {
@@ -877,6 +928,9 @@ function renderSchematics(searchTerm = "") {
             image.src = schematic.image;
             image.alt = schematic.title;
             image.style.maxWidth = "100%";
+            image.addEventListener("error", () => {
+                image.replaceWith(createElement("p", "Preview image couldn't be loaded.", "muted"));
+            }, { once: true });
             card.appendChild(image);
         }
 
@@ -895,7 +949,7 @@ function initializeSchematics() {
         const description = document.getElementById("schematic-description").value.trim();
         const image = document.getElementById("schematic-image").value.trim();
 
-        if (!title) return alert("Please enter a schematic title.");
+        if (!title) return showToast("Enter a schematic title first.", "error");
 
         const button = document.getElementById("save-schematic");
         button.disabled = true;
@@ -909,6 +963,7 @@ function initializeSchematics() {
             document.getElementById("schematic-search").value = "";
 
             renderSchematics();
+            showToast("Schematic saved.");
         } catch (error) {
             showDatabaseError(error);
         } finally {
@@ -960,7 +1015,7 @@ function renderJournal(searchTerm = "") {
 
 function initializeJournal() {
     const dateInput = document.getElementById("journal-date");
-    dateInput.value = new Date().toISOString().split("T")[0];
+    dateInput.value = localDateInputValue();
 
     document.getElementById("save-journal").addEventListener("click", async () => {
         const title = document.getElementById("journal-title").value.trim();
@@ -970,7 +1025,7 @@ function initializeJournal() {
         const results = document.getElementById("journal-results").value.trim();
 
         if (!title || !description) {
-            return alert("Please enter a title and your experiment notes.");
+            return showToast("Enter a title and experiment notes first.", "error");
         }
 
         const button = document.getElementById("save-journal");
@@ -990,8 +1045,9 @@ function initializeJournal() {
             document.getElementById("journal-results").value = "";
             document.getElementById("journal-search").value = "";
 
-            dateInput.value = new Date().toISOString().split("T")[0];
+            dateInput.value = localDateInputValue();
             renderJournal();
+            showToast("Journal entry saved.");
         } catch (error) {
             showDatabaseError(error);
         } finally {
@@ -1012,13 +1068,22 @@ function updateDashboardStats() {
     const ideaCount = document.getElementById("dashboard-idea-count");
     const codeCount = document.getElementById("dashboard-code-count");
 
-    if (projectCount) projectCount.textContent = records.projects.length;
+    if (projectCount) {
+        projectCount.textContent = records.projects.filter(
+            project => (project.status || "Planning").toLowerCase() !== "completed"
+        ).length;
+    }
     if (ideaCount) ideaCount.textContent = records.ideas.length;
     if (codeCount) codeCount.textContent = records.code.length;
 }
 
 function initializeDashboard() {
     updateDashboardStats();
+
+    const metadata = currentUser?.user_metadata || {};
+    const name = metadata.full_name || metadata.name || metadata.user_name || "there";
+    const greeting = document.getElementById("dashboard-greeting");
+    if (greeting) greeting.textContent = `Welcome back, ${name}.`;
 
     const recentProjects = document.getElementById("dashboard-recent-projects");
     const projects = records.projects.slice(0, 4);
@@ -1070,30 +1135,25 @@ const settingsHTML = `
     <section class="welcome">
         <p class="eyebrow">ACCOUNT / PREFERENCES</p>
         <h2>Settings</h2>
-        <p>Manage your account details and security.</p>
+        <p>Manage your connected account and keep a copy of your workspace data.</p>
     </section>
     <section class="settings-grid">
         <div class="panel settings-panel">
-            <h3>Account</h3>
-            <p class="muted">Signed in as <strong id="settings-current-email"></strong></p>
+            <h3>Connected account</h3>
+            <p class="muted">Signed in with GitHub</p>
+            <p class="settings-account-name" id="settings-github-account"></p>
             <p class="muted">Member since <span id="settings-created-at"></span></p>
-            <label for="settings-new-email">Change email address</label>
-            <input id="settings-new-email" type="email" autocomplete="email" placeholder="New email address">
-            <button id="settings-change-email" type="button">Update Email</button>
-            <p id="settings-email-status" class="settings-status" role="status" aria-live="polite"></p>
+            <a class="text-link" id="settings-github-profile" target="_blank" rel="noopener noreferrer" hidden>Open GitHub profile</a>
         </div>
         <div class="panel settings-panel">
-            <h3>Security</h3>
-            <label for="settings-new-password">New password</label>
-            <input id="settings-new-password" type="password" autocomplete="new-password" placeholder="New password">
-            <label for="settings-confirm-password">Confirm new password</label>
-            <input id="settings-confirm-password" type="password" autocomplete="new-password" placeholder="Confirm new password">
-            <button id="settings-change-password" type="button">Update Password</button>
-            <p id="settings-password-status" class="settings-status" role="status" aria-live="polite"></p>
+            <h3>Your data</h3>
+            <p class="muted">Download a copy of your projects, ideas, code, inventory, schematics, and journal entries.</p>
+            <button id="settings-export-data" type="button">Download My Data</button>
+            <p id="settings-export-status" class="settings-status" role="status" aria-live="polite"></p>
         </div>
         <div class="panel settings-panel settings-danger">
             <h3>Delete account</h3>
-            <p>This permanently deletes your account. Type <strong>DELETE</strong> below to confirm.</p>
+            <p>This permanently deletes your account and its Robotics HQ workspace data. Type <strong>DELETE</strong> below to confirm.</p>
             <label for="settings-delete-confirmation">Confirmation</label>
             <input id="settings-delete-confirmation" type="text" autocomplete="off" placeholder="Type DELETE">
             <button id="settings-delete-account" type="button">Permanently Delete Account</button>
@@ -1103,12 +1163,22 @@ const settingsHTML = `
 `;
 
 function initializeSettings() {
-    const emailLabel = document.getElementById("settings-current-email");
+    const metadata = currentUser?.user_metadata || {};
+    const username = metadata.user_name || metadata.preferred_username || metadata.login;
+    const accountName = document.getElementById("settings-github-account");
     const createdAt = document.getElementById("settings-created-at");
-    emailLabel.textContent = currentUser?.email || "Unavailable";
+    accountName.textContent = username
+        ? `@${username}`
+        : metadata.name || metadata.full_name || "GitHub account connected";
     createdAt.textContent = currentUser?.created_at
         ? new Date(currentUser.created_at).toLocaleDateString()
         : "Unavailable";
+
+    const profileLink = document.getElementById("settings-github-profile");
+    if (username) {
+        profileLink.href = `https://github.com/${encodeURIComponent(username)}`;
+        profileLink.hidden = false;
+    }
 
     function clearLocalAccountData() {
         const keys = [
@@ -1129,66 +1199,44 @@ function initializeSettings() {
         }
 
         if (failed) {
-            window.alert("Your account was deleted, but some local data could not be cleared from this browser.");
+            showToast("Account deleted, but some local browser data couldn't be cleared.", "error");
         }
     }
 
-    document.getElementById("settings-change-email")
+    document.getElementById("settings-export-data")
         .addEventListener("click", async event => {
             const button = event.currentTarget;
-            const status = document.getElementById("settings-email-status");
-            const email = document.getElementById("settings-new-email").value.trim();
+            const status = document.getElementById("settings-export-status");
             status.textContent = "";
-
-            if (!email) {
-                status.textContent = "Enter your new email address.";
-                return;
-            }
 
             button.disabled = true;
             try {
-                const { error } = await supabaseClient.auth.updateUser(
-                    { email },
-                    {
-                        emailRedirectTo:
-                            window.location.origin + window.location.pathname
-                    }
+                const backup = {
+                    exportedAt: new Date().toISOString(),
+                    account: {
+                        provider: "GitHub",
+                        username: username || null
+                    },
+                    data: Object.fromEntries(
+                        Object.keys(tableNames).map(kind => [kind, records[kind]])
+                    )
+                };
+                const blob = new Blob(
+                    [JSON.stringify(backup, null, 2)],
+                    { type: "application/json" }
                 );
-                if (error) throw error;
-                status.textContent = "Check your inbox to confirm the email change.";
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = `robotics-hq-backup-${new Date().toISOString().slice(0, 10)}.json`;
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                status.textContent = "Your backup has been downloaded.";
             } catch (error) {
-                status.textContent = "Couldn't update your email: " + error.message;
-            } finally {
-                button.disabled = false;
-            }
-        });
-
-    document.getElementById("settings-change-password")
-        .addEventListener("click", async event => {
-            const button = event.currentTarget;
-            const status = document.getElementById("settings-password-status");
-            const password = document.getElementById("settings-new-password").value;
-            const confirmation = document.getElementById("settings-confirm-password").value;
-            status.textContent = "";
-
-            if (!password || !confirmation) {
-                status.textContent = "Enter and confirm your new password.";
-                return;
-            }
-            if (password !== confirmation) {
-                status.textContent = "The passwords do not match.";
-                return;
-            }
-
-            button.disabled = true;
-            try {
-                const { error } = await supabaseClient.auth.updateUser({ password });
-                if (error) throw error;
-                document.getElementById("settings-new-password").value = "";
-                document.getElementById("settings-confirm-password").value = "";
-                status.textContent = "Your password has been updated.";
-            } catch (error) {
-                status.textContent = "Couldn't update your password: " + error.message;
+                console.error("Couldn't export workspace data:", error);
+                status.textContent = "Couldn't create your backup. Please try again.";
             } finally {
                 button.disabled = false;
             }
@@ -1255,6 +1303,7 @@ function showPage(page) {
     pageTitle.textContent = selected[0];
     pageContent.innerHTML = selected[1];
     selected[2]();
+    pageTitle.focus({ preventScroll: true });
 }
 
 // ============================================
@@ -1398,7 +1447,7 @@ document.getElementById("sign-out-button")
         const { error } = await supabaseClient.auth.signOut();
 
         if (error) {
-            alert("Couldn't sign out: " + error.message);
+            showToast("Couldn't sign out: " + error.message, "error");
         }
     });
 
